@@ -1,0 +1,37 @@
+{
+  "name": "distributed-job-queue",
+  "version": "1.0.0",
+  "description": "Distributed Job Queue Engine with priority scheduling, retry logic, and dead-letter handling",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "nodemon src/server.js",
+    "worker": "node src/workers/manager.js",
+    "test": "jest --detectOpenHandles",
+    "migrate": "node src/db/migrate.js",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "keywords": [],
+  "author": "Soham Kundu",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "dotenv": "^16.3.1",
+    "express": "^4.18.2",
+    "ioredis": "^5.3.2",
+    "pg": "^8.11.3",
+    "pino": "^8.17.2",
+    "pino-pretty": "^10.3.1"
+  },
+  "devDependencies": {
+    "eslint": "^8.56.0",
+    "jest": "^29.7.0",
+    "nodemon": "^3.1.0",
+    "prettier": "^3.1.1",
+    "supertest": "^6.3.3"
+  }
+}
