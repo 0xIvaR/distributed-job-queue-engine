@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Distributed Job Queue — Live Engine Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/admin/style.css">
+</head>
+<body>
+  <div class="app-layout">
+    <!-- Header -->
+    <header class="app-header">
+      <div class="brand">
+        <div class="brand-icon">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect>
+            <rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect>
+            <line x1="6" y1="6" x2="6.01" y2="6"></line>
+            <line x1="6" y1="18" x2="6.01" y2="18"></line>
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">QueueEngine<span class="brand-badge">PRO</span></h1>
+          <p class="brand-subtitle">Distributed Job Queue & Worker Cluster Observability</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <div class="status-indicator" id="connStatus">
+          <span class="status-dot online"></span>
+          <span class="status-text" id="connText">LIVE (1s poll)</span>
+        </div>
+        <button id="refreshBtn" class="btn btn-secondary">
+          <svg class="icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M23 4v6h-6"></path>
+            <path d="M1 20v-6h6"></path>
+            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+          </svg>
+          Refresh
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="main-content">
+      <!-- Cluster Telemetry Stats -->
+      <section class="telemetry-bar">
+        <div class="telemetry-item">
+          <span class="telemetry-label">Cluster Uptime</span>
+          <span class="telemetry-val" id="statUptime">0s</span>
+        </div>
+        <div class="telemetry-item">
+          <span class="telemetry-label">Heap Memory</span>
+          <span class="telemetry-val" id="statMemory">0 MB</span>
+        </div>
+        <div class="telemetry-item">
+          <span class="telemetry-label">Completed Jobs</span>
+          <span class="telemetry-val text-success" id="statCompleted">0</span>
+        </div>
+        <div class="telemetry-item">
+          <span class="telemetry-label">Active Workers</span>
+          <span class="telemetry-val text-cyan" id="statActiveWorkers">0</span>
+        </div>
+      </section>
+
+      <!-- Queue Depths Grid -->
+      <section class="section">
+        <h2 class="section-title">Redis Queue Depths (Atomic ZSETs)</h2>
+        <div class="queue-grid">
+          <!-- Ready Queue -->
+          <div class="card queue-card ready-card">
+            <div class="card-header">
+              <span class="queue-tag tag-ready">queue:ready</span>
+              <span class="queue-icon">📥</span>
+            </div>
+            <div class="queue-count" id="countReady">0</div>
+            <div class="queue-desc">Awaiting worker claim (Priority + FIFO)</div>
+          </div>
+
+          <!-- Processing Queue -->
+          <div class="card queue-card processing-card">
+            <div class="card-header">
+              <span class="queue-tag tag-processing">queue:processing</span>
+              <span class="queue-icon">⚡</span>
+            </div>
+            <div class="queue-count text-cyan" id="countProcessing">0</div>
+            <div class="queue-desc">Active worker leases with timeout score</div>
+          </div>
+
+          <!-- Delayed Queue -->
+          <div class="card queue-card delayed-card">
+            <div class="card-header">
+              <span class="queue-tag tag-delayed">queue:delayed</span>
+              <span class="queue-icon">⏳</span>
+            </div>
+            <div class="queue-count text-amber" id="countDelayed">0</div>
+            <div class="queue-desc">Exponential backoff jitter wait set</div>
+          </div>
+
+          <!-- Dead Letter Queue -->
+          <div class="card queue-card dlq-card">
+            <div class="card-header">
+              <span class="queue-tag tag-dlq">queue:dlq</span>
+              <span class="queue-icon">💀</span>
+            </div>
+            <div class="queue-count text-danger" id="countDLQ">0</div>
+            <div class="queue-desc">Retries exhausted; isolated for replay</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Worker Cluster Health -->
+      <section class="section">
+        <div class="section-header">
+          <h2 class="section-title">Worker Process Cluster</h2>
+          <span class="badge" id="workerBadge">0 Workers Running</span>
+        </div>
+        <div class="workers-grid" id="workersContainer">
+          <div class="empty-state">No active workers reporting heartbeats yet. Start manager via <code>npm run manager</code>.</div>
+        </div>
+      </section>
+
+      <!-- Dead Letter Queue Inspector -->
+      <section class="section">
+        <div class="section-header">
+          <h2 class="section-title">Dead Letter Queue (DLQ) Inspector</h2>
+          <span class="badge badge-danger" id="dlqBadge">0 Dead Jobs</span>
+        </div>
+        <div class="card table-card">
+          <div class="table-container">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Job ID</th>
+                  <th>Type</th>
+                  <th>Attempts</th>
+                  <th>Last Error</th>
+                  <th>Failed Timestamp</th>
+                  <th style="text-align: right;">Action</th>
+                </tr>
+              </thead>
+              <tbody id="dlqTableBody">
+                <tr>
+                  <td colspan="6" class="text-center text-muted">No dead jobs in DLQ. All systems operational!</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Notification Toast -->
+    <div id="toast" class="toast hidden"></div>
+  </div>
+
+  <script src="/admin/dashboard.js"></script>
+</body>
+</html>

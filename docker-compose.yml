@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   redis:
     image: redis:7-alpine
@@ -34,6 +32,59 @@ services:
       interval: 5s
       timeout: 3s
       retries: 5
+    networks:
+      - job_queue_network
+
+  api:
+    build: .
+    container_name: jqe_api
+    restart: unless-stopped
+    command: ["sh", "-c", "npm run migrate && node src/server.js"]
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      PG_HOST: postgres
+      PG_PORT: 5432
+      PG_DATABASE: ${PG_DATABASE:-jobqueue}
+      PG_USER: ${PG_USER:-admin}
+      PG_PASSWORD: ${PG_PASSWORD:-secret123}
+      RATE_LIMIT_PER_SECOND: ${RATE_LIMIT_PER_SECOND:-10}
+      RATE_LIMIT_BURST: ${RATE_LIMIT_BURST:-20}
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    networks:
+      - job_queue_network
+
+  worker-manager:
+    build: .
+    container_name: jqe_worker_manager
+    restart: unless-stopped
+    command: ["node", "src/workers/manager.js"]
+    environment:
+      NODE_ENV: production
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      PG_HOST: postgres
+      PG_PORT: 5432
+      PG_DATABASE: ${PG_DATABASE:-jobqueue}
+      PG_USER: ${PG_USER:-admin}
+      PG_PASSWORD: ${PG_PASSWORD:-secret123}
+      WORKER_COUNT: ${WORKER_COUNT:-3}
+      LEASE_TIMEOUT_MS: ${LEASE_TIMEOUT_MS:-30000}
+      IDLE_POLL_INTERVAL_MS: ${IDLE_POLL_INTERVAL_MS:-1000}
+      MAX_RETRIES: ${MAX_RETRIES:-3}
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
     networks:
       - job_queue_network
 

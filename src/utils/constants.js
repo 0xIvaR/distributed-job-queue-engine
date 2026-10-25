@@ -1,1 +1,59 @@
-module.exports = {};
+const QUEUE_KEYS = Object.freeze({
+  READY: 'queue:ready',
+  DELAYED: 'queue:delayed',
+  PROCESSING: 'queue:processing',
+  DLQ: 'queue:dlq',
+  JOB_PREFIX: 'job:'
+});
+
+const PRIORITY_TIERS = Object.freeze({
+  HIGH: 1,
+  NORMAL: 2,
+  LOW: 3
+});
+
+const JOB_STATUS = Object.freeze({
+  QUEUED: 'QUEUED',
+  RUNNING: 'RUNNING',
+  RETRYING: 'RETRYING',
+  COMPLETED: 'COMPLETED',
+  DEAD: 'DEAD'
+});
+
+const IPC_MESSAGES = Object.freeze({
+  HEARTBEAT: 'HEARTBEAT',
+  JOB_STARTED: 'JOB_STARTED',
+  JOB_FINISHED: 'JOB_FINISHED',
+  SHUTDOWN: 'SHUTDOWN'
+});
+
+const WORKER_STATE = Object.freeze({
+  IDLE: 'IDLE',
+  PROCESSING: 'PROCESSING',
+  STOPPED: 'STOPPED'
+});
+
+const DEFAULTS = Object.freeze({
+  WORKER_COUNT: parseInt(process.env.WORKER_COUNT, 10) || 3,
+  LEASE_TIMEOUT_MS: 30000,
+  IDLE_POLL_INTERVAL_MS: 1000,
+  MAX_RETRIES: 3,
+  BASE_BACKOFF_MS: 1000,
+  MAX_BACKOFF_MS: 30000,
+  RATE_LIMIT_PER_SECOND: 10,
+  RATE_LIMIT_BURST: 20,
+  HEARTBEAT_INTERVAL_MS: 2000,
+  REAPER_INTERVAL_MS: 5000,
+  CRASH_WINDOW_MS: 30000,
+  MAX_CRASH_COUNT: 5,
+  CRASH_BACKOFF_MS: 2000
+});
+
+module.exports = {
+  QUEUE_KEYS,
+  PRIORITY_TIERS,
+  JOB_STATUS,
+  IPC_MESSAGES,
+  WORKER_STATE,
+  DEFAULTS
+};
