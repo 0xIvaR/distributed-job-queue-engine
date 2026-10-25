@@ -9,36 +9,38 @@ A production-grade, distributed task queue and execution engine engineered **ent
 ```mermaid
 flowchart TD
     subgraph Ingestion["1. Producer Layer & Traffic Protection"]
-        Client[HTTP Client / Producer] -->|POST /jobs| RateLimit[Token Bucket Rate Limiter\n(rateLimiter.lua)]
-        RateLimit -- Tokens Available --> DualWrite[Dual-Write Consistency Wrapper]
-        RateLimit -- Burst Exhausted --> HTTP429["HTTP 429 Too Many Requests\n(Retry-After: N)"]
-        DualWrite -->|Persist Metadata| PG[(PostgreSQL 16\njobs table)]
-        DualWrite -->|Enqueue Priority Score| Ready[("queue:ready\n(Redis Sorted Set)")]
+        Client["HTTP Client / Producer"] -->|POST /jobs| RateLimit["Token Bucket Rate Limiter<br/>(rateLimiter.lua)"]
+        RateLimit -->|Tokens Available| DualWrite["Dual-Write Consistency Wrapper"]
+        RateLimit -->|Burst Exhausted| HTTP429["HTTP 429 Too Many Requests<br/>(Retry-After: N)"]
+        DualWrite -->|Persist Metadata| PG[("PostgreSQL 16<br/>jobs table")]
+        DualWrite -->|Enqueue Priority Score| Ready[("queue:ready<br/>Redis Sorted Set")]
     end
 
     subgraph Orchestration["2. Multi-Core Worker Cluster (Master Process)"]
-        Manager[Master WorkerPoolManager\nsrc/workers/manager.js]
+        Manager["Master WorkerPoolManager<br/>src/workers/manager.js"]
         Manager -->|child_process.fork| W1["Worker Process 1 (PID 101)"]
         Manager -->|child_process.fork| W2["Worker Process 2 (PID 102)"]
         Manager -->|child_process.fork| W3["Worker Process 3 (PID 103)"]
         
-        W1 & W2 & W3 -.->|IPC: HEARTBEAT / STARTED / FINISHED| Manager
+        W1 -.->|IPC: Status & Heartbeat| Manager
+        W2 -.->|IPC: Status & Heartbeat| Manager
+        W3 -.->|IPC: Status & Heartbeat| Manager
         Manager -.->|Crash Auto-Respawn + Backoff| W1
-        Reaper[Stalled Job / Zombie Reaper\n(every 5s sweep)] -->|Scan Expired Leases| Proc
+        Reaper["Stalled Job / Zombie Reaper<br/>(every 5s sweep)"] -->|Scan Expired Leases| Proc
     end
 
     subgraph StateMachine["3. Atomic Queue Engine (Redis Lua)"]
-        Ready -->|claimJob.lua: Atomic ZPOPMIN| Proc[("queue:processing\nscore = leaseExpirationMs")]
-        Proc -->|executor.js: Success| Complete["PG: COMPLETED\nZREM queue:processing"]
-        Proc -->|failJob.lua: attempts < maxRetries| Delayed[("queue:delayed\nscore = now + jitterDelay")]
+        Ready -->|claimJob.lua: Atomic ZPOPMIN| Proc[("queue:processing<br/>score = leaseExpirationMs")]
+        Proc -->|executor.js: Success| Complete["PG: COMPLETED<br/>ZREM queue:processing"]
+        Proc -->|failJob.lua: attempts < maxRetries| Delayed[("queue:delayed<br/>score = now + jitterDelay")]
         Delayed -->|claimJob.lua: Auto-Promote| Ready
-        Proc -->|failJob.lua: attempts >= maxRetries| DLQ[("queue:dlq\nPG: DEAD")]
+        Proc -->|failJob.lua: attempts >= maxRetries| DLQ[("queue:dlq<br/>PG: DEAD")]
     end
 
     subgraph Observability["4. Observability & DLQ Recovery"]
-        Operator[Operator / Admin] -->|Browser: GET /admin| Dashboard["Custom Live Dashboard UI\n(Vanilla HTML/CSS/JS)"]
+        Operator["Operator / Admin"] -->|Browser: GET /admin| Dashboard["Custom Live Dashboard UI<br/>(Vanilla HTML/CSS/JS)"]
         Dashboard -->|Poll every 1s| MetricsAPI["GET /admin/metrics"]
-        Dashboard -->|⚡ One-Click Replay| ReplayAPI["POST /jobs/:id/retry"]
+        Dashboard -->|One-Click Replay| ReplayAPI["POST /jobs/:id/retry"]
         ReplayAPI -->|ZREM queue:dlq + ZADD queue:ready| Ready
     end
 ```
@@ -48,9 +50,13 @@ flowchart TD
 ## Core Algorithms & Engineering Innovations
 
 ### 1. Composite Float Priority Scoring Engine
-Standard priority queues struggle with sub-ordering within priority tiers. We implement a composite scoring algorithm in [`src/queue/scoring.js`](file:///c:/Users/soham/coding/Projects_2.0/Personal/P_Project_2/distributed-job-queue/src/queue/scoring.js):
+Standard priority queues struggle with sub-ordering within priority tiers. We implement a composite scoring algorithm in [`src/queue/scoring.js`](src/queue/scoring.js):
 
-$$\text{score} = (\text{priority\_tier} \times 10^{13}) + \text{timestamp\_ms}$$
+$$\text{score} = (\text{priority} \times 10^{13}) + \text{timestamp}$$
+
+```javascript
+const score = (priorityTier * 1e13) + timestampMs;
+```
 
 - **Priority Tiers:** `1 = HIGH`, `2 = NORMAL`, `3 = LOW`.
 - **Precedence Guarantee:** Because $10^{13} \approx 317$ years in milliseconds, any `HIGH` job strictly evaluates to a lower score than any `NORMAL` job, while preserving strict chronological FIFO order within the same tier.
